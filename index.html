@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Requirement Capture Tool</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js" defer></script>
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <img class="logo" src="assets/qnovate-logo.svg" alt="Qnovate logo" />
+      <div>
+        <h1>Requirement Capture Tool</h1>
+        <p>Capture discovery notes with clarity.</p>
+      </div>
+    </div>
+    <nav class="top-actions">
+      <button id="nav-dashboard" class="secondary">Dashboard</button>
+      <button id="nav-create" class="primary">New Project</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="dashboard" class="page active">
+      <div class="page-header">
+        <div>
+          <h2>Projects</h2>
+          <p>Track discovery work and requirements by client.</p>
+        </div>
+        <button id="create-project" class="primary">Create Project</button>
+      </div>
+      <div id="project-list" class="card-grid"></div>
+      <div id="empty-projects" class="empty-state">
+        <h3>No projects yet</h3>
+        <p>Create a project to start capturing questions.</p>
+      </div>
+    </section>
+
+    <section id="project-detail" class="page">
+      <div class="page-header">
+        <div>
+          <h2 id="project-title">Project</h2>
+          <p id="project-meta"></p>
+        </div>
+        <div class="header-actions">
+          <button id="export-pdf" class="secondary">Export to PDF</button>
+          <button id="back-dashboard" class="ghost">Back</button>
+        </div>
+      </div>
+
+      <section class="progress-section">
+        <div class="progress-info">
+          <h3>Progress Tracker</h3>
+          <p id="progress-summary">0 / 0 Questions Answered</p>
+          <div class="progress-metrics">
+            <span id="total-questions">Total: 0</span>
+            <span id="answered-questions">Answered: 0</span>
+            <span id="unanswered-questions">Unanswered: 0</span>
+          </div>
+        </div>
+        <div class="progress-bar">
+          <div id="progress-fill"></div>
+        </div>
+      </section>
+
+      <section class="unanswered-section">
+        <h3>Unanswered Questions</h3>
+        <ul id="unanswered-list" class="pill-list"></ul>
+      </section>
+
+      <section class="questions-section">
+        <div class="questions-header">
+          <h3>Questions</h3>
+          <div class="questions-actions">
+            <button id="import-questions" class="secondary">Import (Word/Excel)</button>
+            <button id="add-question" class="primary">Add Question</button>
+          </div>
+        </div>
+        <input id="import-file" type="file" accept=".xlsx,.xls,.csv,.docx" hidden />
+        <div class="table">
+          <div class="table-head">
+            <span>Question</span>
+            <span>Category</span>
+            <span>Priority</span>
+            <span>Status</span>
+            <span>Answered By</span>
+            <span>Actions</span>
+          </div>
+          <div id="question-rows" class="table-body"></div>
+        </div>
+      </section>
+
+      <aside id="answer-panel" class="side-panel" aria-hidden="true">
+        <header>
+          <div>
+            <h3>Capture Answer</h3>
+            <p id="panel-question"></p>
+          </div>
+          <button id="close-panel" class="ghost">Close</button>
+        </header>
+        <form id="answer-form">
+          <label>
+            Status
+            <select id="panel-status" name="status" required>
+              <option value="Unanswered">Unanswered</option>
+              <option value="Answered">Answered</option>
+              <option value="Needs Clarification">Needs Clarification</option>
+            </select>
+          </label>
+          <label>
+            Answer Text
+            <textarea id="panel-answer" name="answer" rows="8" spellcheck="true"></textarea>
+          </label>
+          <label>
+            Answered By
+            <input id="panel-answered-by" name="answeredBy" />
+          </label>
+          <div class="panel-actions">
+            <button type="submit" class="primary">Save Answer</button>
+          </div>
+        </form>
+      </aside>
+    </section>
+  </main>
+
+  <dialog id="project-modal" class="modal">
+    <form id="project-form" method="dialog" class="modal-content">
+      <header>
+        <h3>Create Project</h3>
+        <button type="button" id="close-project" class="ghost">Close</button>
+      </header>
+      <label>
+        Client Name
+        <input id="client-name" name="clientName" required />
+      </label>
+      <label>
+        Project Name
+        <input id="project-name" name="projectName" required />
+      </label>
+      <label>
+        Description
+        <textarea id="project-description" name="description" rows="3"></textarea>
+      </label>
+      <label>
+        Date Created
+        <input id="project-date" name="dateCreated" type="date" required />
+      </label>
+      <div class="modal-actions">
+        <button type="submit" class="primary">Save Project</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="question-modal" class="modal">
+    <form id="question-form" method="dialog" class="modal-content">
+      <header>
+        <h3 id="question-modal-title">Add Question</h3>
+        <button type="button" id="close-question" class="ghost">Close</button>
+      </header>
+      <label>
+        Question Text
+        <textarea id="question-text" name="questionText" rows="3" required></textarea>
+      </label>
+      <label>
+        Category
+        <input id="question-category" name="category" required />
+      </label>
+      <label>
+        Priority
+        <select id="question-priority" name="priority" required>
+          <option value="High">High</option>
+          <option value="Medium">Medium</option>
+          <option value="Low">Low</option>
+        </select>
+      </label>
+      <label>
+        Status
+        <select id="question-status" name="status" required>
+          <option value="Unanswered">Unanswered</option>
+          <option value="Answered">Answered</option>
+          <option value="Needs Clarification">Needs Clarification</option>
+        </select>
+      </label>
+      <label>
+        Answer Text
+        <textarea id="answer-text" name="answer" rows="4" spellcheck="true"></textarea>
+      </label>
+      <label>
+        Answered By
+        <input id="answered-by" name="answeredBy" />
+      </label>
+      <div class="modal-actions">
+        <button type="submit" class="primary">Save Question</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
