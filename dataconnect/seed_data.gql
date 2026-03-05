@@ -1,0 +1,90 @@
+mutation CreateDemoData @transaction @auth(level: USER, insecureReason: "This is a seed data mutation, only callable by authenticated users. It is not intended for public use.") {
+  user1: user_insert(data: {
+    id: "e4d7c1a8-9b0d-4f1e-8c5a-0b2e6f4d3a1c",
+    displayName: "Alice Smith",
+    createdAt: "2023-01-15T10:00:00Z",
+    email: "alice@example.com",
+    photoUrl: "https://example.com/alice.jpg"
+  })
+  user2: user_insert(data: {
+    id: "f8b3d2e9-4a7c-4b6d-9e1f-2c0a5e8b7d6c",
+    displayName: "Bob Johnson",
+    createdAt: "2023-02-20T11:30:00Z",
+    email: "bob@example.com",
+    photoUrl: "https://example.com/bob.jpg"
+  })
+  movie1: movie_insert(data: {
+    id: "a1b2c3d4-e5f6-7890-1234-567890abcdef",
+    title: "The Great Adventure",
+    year: 2022,
+    createdAt: "2023-03-01T14:00:00Z",
+    summary: "A thrilling journey across uncharted lands.",
+    genres: ["Adventure", "Action"],
+    runtime: 120
+  })
+  movie2: movie_insert(data: {
+    id: "b9a8c7d6-e5f4-3210-9876-543210fedcba",
+    title: "Mystery in the City",
+    year: 2021,
+    createdAt: "2023-03-10T16:00:00Z",
+    summary: "A detective unravels a complex web of secrets.",
+    genres: ["Mystery", "Thriller"],
+    runtime: 105
+  })
+  watch1: watch_insert(data: {
+    id: "12345678-abcd-ef01-2345-67890abcdeff",
+    userId: "e4d7c1a8-9b0d-4f1e-8c5a-0b2e6f4d3a1c",
+    movieId: "a1b2c3d4-e5f6-7890-1234-567890abcdef",
+    watchDate: "2023-03-05",
+    createdAt: "2023-03-05T18:00:00Z",
+    location: "Home"
+  })
+  watch2: watch_insert(data: {
+    id: "fedcba98-7654-3210-fedc-ba9876543210",
+    userId: "f8b3d2e9-4a7c-4b6d-9e1f-2c0a5e8b7d6c",
+    movieId: "b9a8c7d6-e5f4-3210-9876-543210fedcba",
+    watchDate: "2023-03-12",
+    createdAt: "2023-03-12T20:00:00Z",
+    location: "Cinema"
+  })
+  review1: review_insert(data: {
+    id: "98765432-10fe-dcba-9876-543210fedcba",
+    userId: "e4d7c1a8-9b0d-4f1e-8c5a-0b2e6f4d3a1c",
+    movieId: "a1b2c3d4-e5f6-7890-1234-567890abcdef",
+    watchId: "12345678-abcd-ef01-2345-67890abcdeff",
+    rating: 5,
+    createdAt: "2023-03-05T19:00:00Z",
+    updatedAt: "2023-03-05T19:00:00Z",
+    isPublic: true,
+    reviewText: "Absolutely loved this movie! Great action and story.",
+    shareToken: "token123"
+  })
+  review2: review_insert(data: {
+    id: "abcdef12-3456-7890-abcd-ef1234567890",
+    userId: "f8b3d2e9-4a7c-4b6d-9e1f-2c0a5e8b7d6c",
+    movieId: "b9a8c7d6-e5f4-3210-9876-543210fedcba",
+    watchId: "fedcba98-7654-3210-fedc-ba9876543210",
+    rating: 4,
+    createdAt: "2023-03-12T21:00:00Z",
+    updatedAt: "2023-03-12T21:00:00Z",
+    isPublic: false,
+    reviewText: "Intriguing plot, but a bit slow-paced at times.",
+    shareToken: "token456"
+  })
+  movieList1: movieList_insert(data: {
+    id: "a0b1c2d3-e4f5-6789-0123-456789abcdef",
+    userId: "e4d7c1a8-9b0d-4f1e-8c5a-0b2e6f4d3a1c",
+    name: "My Favorite Movies",
+    isPublic: true,
+    createdAt: "2023-01-20T09:00:00Z",
+    updatedAt: "2023-01-20T09:00:00Z",
+    description: "A collection of my all-time favorite films.",
+    shareToken: "listtoken1"
+  })
+  movieListEntry1: movieListEntry_insert(data: {
+    movieListId: "a0b1c2d3-e4f5-6789-0123-456789abcdef",
+    movieId: "a1b2c3d4-e5f6-7890-1234-567890abcdef",
+    position: 1,
+    note: "Must watch!"
+  })
+}

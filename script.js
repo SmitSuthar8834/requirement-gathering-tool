@@ -1,4 +1,30 @@
-const STORAGE_KEY = "requirement-capture-projects";
+const firebaseConfig = {
+  apiKey: "AIzaSyCbTKzcT1FiIa4AWs-gyWXsIfuY-6mM5sY",
+  authDomain: "requirement-gathering-to-cd36a.firebaseapp.com",
+  projectId: "requirement-gathering-to-cd36a",
+  storageBucket: "requirement-gathering-to-cd36a.firebasestorage.app",
+  messagingSenderId: "736791617203",
+  appId: "1:736791617203:web:ac69652d6cb131c9b69ac6",
+  measurementId: "G-MM6RZPB1E0",
+};
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-app.js";
+import {
+  getFirestore,
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  query,
+  orderBy,
+  writeBatch,
+} from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
 
 const state = {
   projects: [],
@@ -55,15 +81,6 @@ const questionStatusInput = document.getElementById("question-status");
 const answerTextInput = document.getElementById("answer-text");
 const answeredByInput = document.getElementById("answered-by");
 
-function loadProjects() {
-  const raw = localStorage.getItem(STORAGE_KEY);
-  state.projects = raw ? JSON.parse(raw) : [];
-}
-
-function saveProjects() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state.projects));
-}
-
 function setActivePage(page) {
   dashboardPage.classList.toggle("active", page === "dashboard");
   projectDetailPage.classList.toggle("active", page === "project");
@@ -111,8 +128,8 @@ function renderDashboard() {
   state.projects.forEach((project) => {
     const card = document.createElement("div");
     card.className = "card";
-    const answered = project.questions.filter((q) => q.status === "Answered").length;
-    const total = project.questions.length;
+    const answered = project.answeredQuestions ?? 0;
+    const total = project.totalQuestions ?? 0;
     card.innerHTML = `
       <div>
         <h4>${project.projectName}</h4>
@@ -195,23 +212,59 @@ function renderProjectDetail() {
   });
 }
 
-function createProjectFromForm(formData) {
+async function refreshDashboard() {
+  const projectsSnapshot = await getDocs(query(collection(db, "projects"), orderBy("createdAt", "desc")));
+  const projects = projectsSnapshot.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }));
+
+  const enriched = await Promise.all(
+    projects.map(async (project) => {
+      const questionsSnap = await getDocs(collection(db, "projects", project.id, "questions"));
+      const questions = questionsSnap.docs.map((q) => q.data());
+      const answered = questions.filter((q) => q.status === "Answered").length;
+      return {
+        ...project,
+        totalQuestions: questions.length,
+        answeredQuestions: answered,
+      };
+    })
+  );
+
+  state.projects = enriched;
+  renderDashboard();
+}
+
+async function loadProjectDetail(projectId) {
+  const projectSnap = await getDoc(doc(db, "projects", projectId));
+  if (!projectSnap.exists()) {
+    alert("Project not found");
+    return;
+  }
+  const project = { id: projectSnap.id, ...projectSnap.data() };
+  const questionsSnap = await getDocs(collection(db, "projects", projectId, "questions"));
+  const questions = questionsSnap.docs
+    .map((q) => ({ id: q.id, ...q.data() }))
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  state.activeProject = { ...project, questions };
+  renderProjectDetail();
+}
+
+async function createProjectFromForm(formData) {
   const project = {
     id: crypto.randomUUID(),
     clientName: formData.get("clientName").trim(),
     projectName: formData.get("projectName").trim(),
     description: formData.get("description").trim(),
     dateCreated: formData.get("dateCreated"),
-    questions: [],
+    createdAt: Date.now(),
   };
-  state.projects.unshift(project);
-  saveProjects();
-  renderDashboard();
+
+  await setDoc(doc(db, "projects", project.id), project);
+  await refreshDashboard();
 }
 
-function upsertQuestion(formData) {
-  const project = state.projects.find((p) => p.id === state.activeProjectId);
-  if (!project) return;
+async function upsertQuestion(formData) {
+  const projectId = state.activeProjectId;
+  if (!projectId) return;
 
   const payload = {
     id: state.editingQuestionId || crypto.randomUUID(),
@@ -224,22 +277,27 @@ function upsertQuestion(formData) {
   };
 
   if (state.editingQuestionId) {
-    const index = project.questions.findIndex((q) => q.id === state.editingQuestionId);
-    if (index !== -1) {
-      project.questions[index] = payload;
-    }
+    await updateDoc(doc(db, "projects", projectId, "questions", payload.id), {
+      questionText: payload.questionText,
+      category: payload.category,
+      priority: payload.priority,
+      status: payload.status,
+      answer: payload.answer,
+      answeredBy: payload.answeredBy,
+    });
   } else {
-    project.questions.push(payload);
+    await setDoc(doc(db, "projects", projectId, "questions", payload.id), {
+      ...payload,
+      createdAt: Date.now(),
+    });
   }
 
-  saveProjects();
-  state.activeProject = project;
-  renderProjectDetail();
+  await loadProjectDetail(projectId);
 }
 
-function addImportedQuestions(questions) {
-  const project = state.projects.find((p) => p.id === state.activeProjectId);
-  if (!project) return;
+async function addImportedQuestions(questions) {
+  const projectId = state.activeProjectId;
+  if (!projectId) return;
   if (!questions.length) return;
 
   const cleaned = questions
@@ -255,10 +313,16 @@ function addImportedQuestions(questions) {
     .filter((q) => q.questionText.length > 0);
 
   if (cleaned.length === 0) return;
-  project.questions.push(...cleaned);
-  saveProjects();
-  state.activeProject = project;
-  renderProjectDetail();
+
+  const batch = writeBatch(db);
+  cleaned.forEach((q) => {
+    batch.set(doc(db, "projects", projectId, "questions", q.id), {
+      ...q,
+      createdAt: Date.now(),
+    });
+  });
+  await batch.commit();
+  await loadProjectDetail(projectId);
 }
 
 function normalizeHeader(header) {
@@ -399,10 +463,13 @@ async function handleImportFile(file) {
   }
 }
 
-function deleteProject(projectId) {
-  state.projects = state.projects.filter((p) => p.id !== projectId);
-  saveProjects();
-  renderDashboard();
+async function deleteProject(projectId) {
+  const questionsSnap = await getDocs(collection(db, "projects", projectId, "questions"));
+  const batch = writeBatch(db);
+  questionsSnap.docs.forEach((docSnap) => batch.delete(docSnap.ref));
+  await batch.commit();
+  await deleteDoc(doc(db, "projects", projectId));
+  await refreshDashboard();
   if (state.activeProjectId === projectId) {
     state.activeProjectId = null;
     state.activeProject = null;
@@ -410,20 +477,17 @@ function deleteProject(projectId) {
   }
 }
 
-function deleteQuestion(questionId) {
-  const project = state.projects.find((p) => p.id === state.activeProjectId);
-  if (!project) return;
-  project.questions = project.questions.filter((q) => q.id !== questionId);
-  saveProjects();
-  state.activeProject = project;
-  renderProjectDetail();
+async function deleteQuestion(questionId) {
+  const projectId = state.activeProjectId;
+  if (!projectId) return;
+  await deleteDoc(doc(db, "projects", projectId, "questions", questionId));
+  await loadProjectDetail(projectId);
 }
 
-function openProject(projectId) {
+async function openProject(projectId) {
   state.activeProjectId = projectId;
-  state.activeProject = state.projects.find((p) => p.id === projectId) || null;
   setActivePage("project");
-  renderProjectDetail();
+  await loadProjectDetail(projectId);
 }
 
 function openAnswerPanel(question) {
@@ -558,7 +622,7 @@ importFileInput.addEventListener("change", async (event) => {
   importFileInput.value = "";
 });
 closePanelBtn.addEventListener("click", closeAnswerPanel);
-answerForm.addEventListener("submit", (event) => {
+answerForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const questionId = answerPanel.dataset.questionId;
   const project = state.activeProject;
@@ -566,17 +630,17 @@ answerForm.addEventListener("submit", (event) => {
   const question = project.questions.find((q) => q.id === questionId);
   if (!question) return;
 
-  question.status = panelStatus.value;
-  question.answer = panelAnswer.value.trim();
-  question.answeredBy = panelAnsweredBy.value.trim();
-  saveProjects();
-  renderProjectDetail();
+  await updateDoc(doc(db, "projects", state.activeProjectId, "questions", questionId), {
+    status: panelStatus.value,
+    answer: panelAnswer.value.trim(),
+    answeredBy: panelAnsweredBy.value.trim(),
+  });
+  await loadProjectDetail(state.activeProjectId);
   closeAnswerPanel();
 });
 
-function init() {
-  loadProjects();
-  renderDashboard();
+async function init() {
+  await refreshDashboard();
   setActivePage("dashboard");
 }
 

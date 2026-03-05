@@ -1,0 +1,36 @@
+# 1. Query to get a list of tasks for the current user
+query GetMyTasks @auth(level: USER, insecureReason: "This operation is safe to expose to all logged in users.") {
+  tasks(where: { assignedToUserUid: { eq_expr: "auth.uid" } }) {
+    id
+    title
+    description
+    isComplete
+  }
+}
+
+# 2. Query to get a single task by its ID
+query GetTaskById($taskId: ID!) @auth(level: USER) {
+  task(key: { id: $taskId }, where: { assignedToUserUid: { eq_expr: "auth.uid" } }) {
+    id
+    title
+    description
+    isComplete
+    dueDate
+  }
+}
+
+# 3. Mutation to create a new task
+mutation CreateNewTask($title: String!, $description: String, $dueDate: Timestamp) @auth(level: USER) {
+  task_insert(data: {
+    title: $title,
+    description: $description,
+    dueDate: $dueDate,
+    isComplete: false,
+    assignedToUserUid_expr: "auth.uid"
+  })
+}
+
+# 4. Mutation to mark a task as complete
+mutation MarkTaskComplete($taskId: ID!) @auth(level: USER) {
+  task_update(key: { id: $taskId }, data: { isComplete: true })
+}
